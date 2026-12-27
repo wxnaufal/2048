@@ -27,6 +27,8 @@ button{flex:1;font:700 18px inherit;font-family:inherit;padding:16px;border-radi
 button.alt{background:none;color:var(--ink)}
 button:disabled{opacity:.35}
 #msg{min-height:24px;text-align:center;font-weight:700;margin:10px 0 0}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none}
+button{touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -66,7 +68,7 @@ $('undo').onclick=()=>{if(!hist.length)return;[g,score]=hist.pop();disarm();stat
 $('new').onclick=()=>{if(!armed){armed=true;$('new').textContent='Tekan lagi';return}disarm();reset()};
 let x,y;
 addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
-$('board').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 addEventListener('touchend',e=>{if(x==null||e.target.closest('button'))return;const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;x=null;if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;move(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3))});
 addEventListener('keydown',e=>{const d={ArrowLeft:0,ArrowRight:1,ArrowUp:2,ArrowDown:3}[e.key];if(d!==undefined){e.preventDefault();move(d)}});
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.g){({g,score,best,hist}=s)}}catch(e){}
