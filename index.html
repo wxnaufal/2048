@@ -19,9 +19,11 @@ h1{font-size:56px;margin:0;line-height:1}
 .s{text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
 .s b{font-size:28px;display:block}
 #board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;background:var(--board);border-radius:14px;touch-action:none}
-.c{aspect-ratio:1;border-radius:8px;background:var(--cell);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(22px,8vw,36px)}
-.pop{animation:p .15s}@keyframes p{from{transform:scale(.7)}}
-@media(prefers-reduced-motion:reduce){.pop{animation:none}}
+.c{aspect-ratio:1;min-width:0;border-radius:8px;background:var(--cell)}
+.t{position:relative;z-index:1;width:100%;height:100%;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(22px,8vw,36px)}
+.pop{animation:p .16s ease-out}@keyframes p{from{transform:scale(.3)}}
+.merge{animation:m .18s ease-out}@keyframes m{50%{transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){.pop,.merge{animation:none}}
 nav{display:flex;gap:10px;margin-top:14px}
 button{flex:1;font:700 18px inherit;font-family:inherit;padding:16px;border-radius:12px;border:2px solid var(--btn);background:var(--btn);color:var(--btnt)}
 button.alt{background:none;color:var(--ink)}
@@ -43,28 +45,34 @@ const $=id=>document.getElementById(id),KEY='g2048';
 let g,score=0,best=0,hist=[],armed=false;
 function save(){try{localStorage.setItem(KEY,JSON.stringify({g,score,best,hist}))}catch(e){$('msg').textContent='Game tak dapat disimpan pada peranti ini.'}}
 function add(){const e=g.map((v,i)=>v?-1:i).filter(i=>i>=0);const i=e[Math.random()*e.length|0];g[i]=Math.random()<.9?2:4;return i}
-function draw(fresh){
- $('board').innerHTML=g.map((v,i)=>{let st='';if(v){const n=Math.log2(v);const l=Math.max(32,94-n*7);const h=n<7?190-n*8:n<12?45-(n-7)*9:300;st=`background:hsl(${h} 70% ${l}%);color:${l>60?'#10283c':'#fff'}`;if(v>999)st+=';font-size:clamp(18px,6vw,28px)'}return `<div class="c${i===fresh?' pop':''}" style="${st}">${v||''}</div>`}).join('');
+function draw(fresh,merged=[]){
+ $('board').innerHTML=g.map((v,i)=>{let st='';if(v){const n=Math.log2(v);const l=Math.max(32,94-n*7);const h=n<7?190-n*8:n<12?45-(n-7)*9:300;st=`background:hsl(${h} 70% ${l}%);color:${l>60?'#10283c':'#fff'}`;if(v>999)st+=';font-size:clamp(18px,6vw,28px)'}return `<div class="c">${v?`<div class="t${i===fresh?' pop':merged.includes(i)?' merge':''}" style="${st}">${v}</div>`:''}</div>`}).join('');
  $('sc').textContent=score;$('bs').textContent=best;$('undo').disabled=!hist.length;
 }
 const lines=d=>[0,1,2,3].map(r=>[0,1,2,3].map(c=>[r*4+c,r*4+3-c,c*4+r,(3-c)*4+r][d]));
 function slide(d){
- const n=g.slice();let pts=0;
- for(const L of lines(d)){const a=L.map(i=>g[i]).filter(Boolean),o=[];
-  for(let k=0;k<a.length;k++){if(a[k]===a[k+1]){o.push(a[k]*2);pts+=a[k]*2;k++}else o.push(a[k])}
+ const n=g.slice(),mv=[],mg=[];let pts=0;
+ for(const L of lines(d)){const a=L.filter(i=>g[i]),o=[];
+  for(let k=0;k<a.length;k++){const v=g[a[k]],to=L[o.length];mv.push([a[k],to]);if(v===g[a[k+1]]){o.push(v*2);pts+=v*2;mv.push([a[k+1],to]);mg.push(to);k++}else o.push(v)}
   L.forEach((i,k)=>n[i]=o[k]||0)}
- return {n,pts,moved:n.some((v,i)=>v!==g[i])};
+ return {n,pts,mv,mg,moved:n.some((v,i)=>v!==g[i])};
 }
 const stuck=()=>[0,1,2,3].every(d=>!slide(d).moved);
 function status(){$('msg').textContent=stuck()?'Tiada gerakan lagi. Tekan Undo.':g.includes(2048)?'Dah dapat 2048! Boleh teruskan.':''}
+let pending=null;
+function flush(){if(pending){const f=pending;pending=null;f()}}
 function move(d){
+ flush();
  const r=slide(d);if(!r.moved)return;
  hist.push([g,score]);g=r.n;score+=r.pts;best=Math.max(best,score);
- const f=add();disarm();status();draw(f);save();
+ const f=add();disarm();save();
+ const c=$('board').children,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ for(const [a,b] of r.mv){const t=c[a].firstChild;if(a!==b&&t&&t.animate&&!still)t.animate({transform:`translate(${c[b].offsetLeft-c[a].offsetLeft}px,${c[b].offsetTop-c[a].offsetTop}px)`},{duration:110,easing:'ease-in-out',fill:'forwards'})}
+ const done=()=>{status();draw(f,r.mg)};pending=done;setTimeout(()=>{if(pending===done)flush()},110);
 }
 function disarm(){armed=false;$('new').textContent='Game baru'}
-function reset(){g=Array(16).fill(0);score=0;hist=[];add();add();status();draw();save()}
-$('undo').onclick=()=>{if(!hist.length)return;[g,score]=hist.pop();disarm();status();draw();save()};
+function reset(){pending=null;g=Array(16).fill(0);score=0;hist=[];add();add();status();draw();save()}
+$('undo').onclick=()=>{flush();if(!hist.length)return;[g,score]=hist.pop();disarm();status();draw();save()};
 $('new').onclick=()=>{if(!armed){armed=true;$('new').textContent='Tekan lagi';return}disarm();reset()};
 let x,y;
 addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
