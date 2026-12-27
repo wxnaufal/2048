@@ -31,6 +31,9 @@ button:disabled{opacity:.35}
 #msg{min-height:24px;text-align:center;font-weight:700;margin:10px 0 0}
 html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none}
 button{touch-action:manipulation}
+dialog{width:min(86vw,320px);border:0;border-radius:16px;padding:20px;background:var(--bg);color:var(--ink);text-align:center}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog p{margin:0;font-size:18px;font-weight:700}
 </style>
 </head>
 <body>
@@ -40,9 +43,10 @@ button{touch-action:manipulation}
 <p id="msg" role="status"></p>
 <nav><button id="undo">Undo</button><button id="new" class="alt">Game baru</button></nav>
 </main>
+<dialog id="ask" aria-labelledby="q"><p id="q">Mulakan game baru? Skor dan sejarah undo sekarang akan hilang.</p><nav><button id="no" class="alt">Batal</button><button id="yes">Game baru</button></nav></dialog>
 <script>
 const $=id=>document.getElementById(id),KEY='g2048';
-let g,score=0,best=0,hist=[],armed=false;
+let g,score=0,best=0,hist=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify({g,score,best,hist}))}catch(e){$('msg').textContent='Game tak dapat disimpan pada peranti ini.'}}
 function add(){const e=g.map((v,i)=>v?-1:i).filter(i=>i>=0);const i=e[Math.random()*e.length|0];g[i]=Math.random()<.9?2:4;return i}
 function draw(fresh,merged=[]){
@@ -62,22 +66,24 @@ function status(){$('msg').textContent=stuck()?'Tiada gerakan lagi. Tekan Undo.'
 let pending=null;
 function flush(){if(pending){const f=pending;pending=null;f()}}
 function move(d){
+ if($('ask').open)return;
  flush();
  const r=slide(d);if(!r.moved)return;
  hist.push([g,score]);g=r.n;score+=r.pts;best=Math.max(best,score);
- const f=add();disarm();save();
+ const f=add();save();
  const c=$('board').children,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
  for(const [a,b] of r.mv){const t=c[a].firstChild;if(a!==b&&t&&t.animate&&!still)t.animate({transform:`translate(${c[b].offsetLeft-c[a].offsetLeft}px,${c[b].offsetTop-c[a].offsetTop}px)`},{duration:110,easing:'ease-in-out',fill:'forwards'})}
  const done=()=>{status();draw(f,r.mg)};pending=done;setTimeout(()=>{if(pending===done)flush()},110);
 }
-function disarm(){armed=false;$('new').textContent='Game baru'}
 function reset(){pending=null;g=Array(16).fill(0);score=0;hist=[];add();add();status();draw();save()}
-$('undo').onclick=()=>{flush();if(!hist.length)return;[g,score]=hist.pop();disarm();status();draw();save()};
-$('new').onclick=()=>{if(!armed){armed=true;$('new').textContent='Tekan lagi';return}disarm();reset()};
+$('undo').onclick=()=>{flush();if(!hist.length)return;[g,score]=hist.pop();status();draw();save()};
+$('new').onclick=()=>$('ask').showModal();
+$('no').onclick=()=>$('ask').close();
+$('yes').onclick=()=>{$('ask').close();reset()};
 let x,y;
 addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
-addEventListener('touchend',e=>{if(x==null||e.target.closest('button'))return;const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;x=null;if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;move(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3))});
+addEventListener('touchend',e=>{if(x==null||e.target.closest('button,dialog'))return;const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;x=null;if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;move(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3))});
 addEventListener('keydown',e=>{const d={ArrowLeft:0,ArrowRight:1,ArrowUp:2,ArrowDown:3}[e.key];if(d!==undefined){e.preventDefault();move(d)}});
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.g){({g,score,best,hist}=s)}}catch(e){}
 if(g){status();draw()}else reset();
